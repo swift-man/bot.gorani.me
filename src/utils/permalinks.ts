@@ -18,7 +18,10 @@ const BASE_PATHNAME = SITE.base || '/';
 export const cleanSlug = (text = '') =>
   trimSlash(text)
     .split('/')
-    .map((slug) => slugify(slug))
+    .map((slug) => {
+      const normalized = slug.normalize('NFC');
+      return slugify(normalized, { custom: normalized.match(/\p{Script=Hangul}/gu) ?? [] });
+    })
     .join('/');
 
 export const BLOG_BASE = cleanSlug(APP_BLOG?.list?.pathname);
