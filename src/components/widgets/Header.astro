@@ -75,10 +75,21 @@ const mobilePosts = isBlogEnabled && isBlogPostRouteEnabled ? await fetchPosts()
     ]}
   >
     <div class:list={[{ 'mr-auto rtl:mr-0 rtl:ml-auto': position === 'right' }, 'flex justify-between']}>
-      <a class="flex items-center" href={getHomePermalink()}>
+      <a
+        class="flex min-w-0 items-center [&>span]:truncate [&>span]:text-base sm:[&>span]:text-2xl md:[&>span]:text-xl"
+        href={getHomePermalink()}
+      >
         <Logo />
       </a>
-      <div class="flex items-center md:hidden">
+      <div class="flex shrink-0 items-center gap-1 md:hidden">
+        <a
+          href="https://talk.gorani.me"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center whitespace-nowrap rounded-full bg-[#FEE500] px-3 py-2 text-xs font-semibold text-[#191919] hover:bg-[#F4DC00] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          관리자 사이트
+        </a>
         <ToggleMenu />
       </div>
     </div>
