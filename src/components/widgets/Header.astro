@@ -4,6 +4,9 @@ import Logo from '~/components/Logo.astro';
 import ToggleTheme from '~/components/common/ToggleTheme.astro';
 import ToggleMenu from '~/components/common/ToggleMenu.astro';
 import Button from '~/components/ui/Button.astro';
+import Image from '~/components/common/Image.astro';
+import { fetchPosts, isBlogEnabled, isBlogPostRouteEnabled, isBlogListRouteEnabled } from '~/utils/blog';
+import { getPermalink, getBlogPermalink } from '~/utils/permalinks';
 
 import { getHomePermalink } from '~/utils/permalinks';
 import { trimSlash, getAsset } from '~/utils/permalinks';
@@ -45,6 +48,7 @@ const {
 } = Astro.props;
 
 const currentPath = `/${trimSlash(new URL(Astro.url).pathname)}`;
+const mobilePosts = isBlogEnabled && isBlogPostRouteEnabled ? await fetchPosts() : [];
 ---
 
 <header
@@ -128,6 +132,42 @@ const currentPath = `/${trimSlash(new URL(Astro.url).pathname)}`;
           ))
         }
       </ul>
+      {
+        mobilePosts.length > 0 && (
+          <div class="md:hidden px-4 py-6">
+            <div class="mb-4 flex items-center justify-between gap-3">
+              <h2 class="text-lg font-bold">토깽이 이야기</h2>
+              {isBlogListRouteEnabled && (
+                <a href={getBlogPermalink()} class="text-sm underline underline-offset-4">
+                  전체 글 보기
+                </a>
+              )}
+            </div>
+            <ul class="space-y-3">
+              {mobilePosts.map((post) => (
+                <li>
+                  <a
+                    href={getPermalink(post.permalink, 'post')}
+                    class="flex items-center gap-4 rounded-xl border border-gray-200 p-3 hover:bg-gray-100 dark:border-slate-700 dark:hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    <Image
+                      src={post.image || '~/assets/images/t_main.png'}
+                      alt=""
+                      width={160}
+                      height={120}
+                      layout="fixed"
+                      class="h-[72px] w-24 flex-none rounded-lg object-cover"
+                      loading="lazy"
+                    />
+                    <span class="min-w-0 flex-1 text-base font-semibold leading-snug break-words">{post.title}</span>
+                    <Icon name="tabler:chevron-right" class="h-5 w-5 flex-none" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      }
     </nav>
     <div
       class:list={[

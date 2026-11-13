@@ -44,7 +44,8 @@ import { UI } from 'astrowind:config';
     let lastKnownScrollPosition = window.scrollY;
     let ticking = true;
 
-    attachEvent('#header nav', 'click', function () {
+    attachEvent('#header nav', 'click', function (event) {
+      if (!(event.target instanceof Element) || !event.target.closest('a[href]')) return;
       document.querySelector('[data-aw-toggle-menu]')?.classList.remove('expanded');
       document.body.classList.remove('overflow-hidden');
       document.getElementById('header')?.classList.remove('h-screen');
