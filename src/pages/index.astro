@@ -17,7 +17,7 @@ import CallToAction from '~/components/widgets/CallToAction.astro';
 const [patchNotes] = await findPostsBySlugs(['whats-new']);
 
 const metadata = {
-  title: '토깽이 카카오톡 봇 — 랭킹·알림·데이터 조회를 한 번에 + 귀엽게, 똑똑하게 도와줄게요',
+  title: '토깽이 카카오톡 봇 | 오픈채팅 관리·닉네임 변경 감지·랭킹',
   description:
     '토깽이는 카카오톡 오픈채팅방에서 닉네임 변경 감지, 입·퇴장 알림, 삭제 감지, 자동 공지, 게임, AI 대화까지 한 번에 제공하는 다기능 관리 봇입니다.',
   ignoreTitleTemplate: true,
@@ -50,8 +50,8 @@ const metadata = {
     image={{ src: '~/assets/images/t_main.png', alt: '토깽이 메인' }}
   >
     <Fragment slot="title">
-      카카오톡 <span class="hidden xl:inline">봇</span>
-      <span class="text-accent dark:text-white"> 토깽이</span> + 닉변자동감지·알림을 한 번에
+      <span class="text-accent dark:text-white">토깽이</span> 카카오톡 봇
+      <span class="block">오픈채팅 관리와 알림을 한 번에</span>
     </Fragment>
 
     <Fragment slot="subtitle">
