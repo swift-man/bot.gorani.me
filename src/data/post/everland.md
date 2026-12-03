@@ -8,7 +8,7 @@ category: Tutorials
 tags:
   - soup
 metadata:
-  canonical: https://astrowind.vercel.app/get-started-website-with-astro-tailwind-css
+  canonical: https://bot.gorani.me/everland
 ---
 
 ## 실사용 후기

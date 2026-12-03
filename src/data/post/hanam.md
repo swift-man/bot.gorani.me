@@ -9,7 +9,7 @@ tags:
   - 번개
   - 친목
 metadata:
-  canonical: https://astrowind.vercel.app/get-started-website-with-astro-tailwind-css
+  canonical: https://bot.gorani.me/hanam
 ---
 
 ## 실사용 후기
