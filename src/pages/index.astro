@@ -1,20 +1,28 @@
 ---
+import { readFile } from 'node:fs/promises';
 import Layout from '~/layouts/PageLayout.astro';
 import Image from '~/components/common/Image.astro';
 import { findPostsBySlugs } from '~/utils/blog';
 import { getPermalink } from '~/utils/permalinks';
 
 import Hero from '~/components/widgets/Hero.astro';
-import Note from '~/components/widgets/Note.astro';
 import Features from '~/components/widgets/Features.astro';
 import Features2 from '~/components/widgets/Features2.astro';
 import Steps from '~/components/widgets/Steps.astro';
 import Content from '~/components/widgets/Content.astro';
 import BlogLatestPosts from '~/components/widgets/BlogLatestPosts.astro';
-import Stats from '~/components/widgets/Stats.astro';
+import BotActivity from '~/components/widgets/BotActivity.astro';
 import CallToAction from '~/components/widgets/CallToAction.astro';
 
 const [patchNotes] = await findPostsBySlugs(['whats-new']);
+
+const {
+  usage,
+  activity,
+}: {
+  usage: { date: string; count: number; partial: boolean };
+  activity: { date: string; counts: Record<string, number> };
+} = JSON.parse(await readFile('public/bot-stats.json', 'utf8'));
 
 const metadata = {
   title: '토깽이 카카오톡 봇 | 오픈채팅 관리·닉네임 변경 감지·랭킹',
@@ -65,9 +73,11 @@ const metadata = {
     </Fragment>
   </Hero>
 
-  <!-- Note Widget ******************* -->
-
-  <Note title="Philosophy:" description="Simplicity, Best Practices and High Performance" />
+  <section class="bg-blue-50 dark:bg-slate-800 text-center px-4 py-8">
+    <h2 class="font-semibold text-lg">현재 이용 인원</h2>
+    <p class="font-bold text-4xl md:text-6xl my-3">약 {usage.count.toLocaleString('ko-KR')}명</p>
+    <p class="text-sm text-muted">{usage.date} 기준 · 채팅방별 참여 인원 합계{usage.partial && ' · 일부 방 미확인'}</p>
+  </section>
 
   <!-- Features Widget *************** -->
 
@@ -398,6 +408,8 @@ const metadata = {
     </Fragment>
   </Features2>
 
+  <BotActivity activity={activity} />
+
   <!-- HighlightedPosts Widget ******* -->
   <BlogLatestPosts
     title="카카오톡 토깽이 봇의 다양한 이야기"
@@ -446,10 +458,6 @@ const metadata = {
     ]}
   />
 -->
-  <!-- Stats Widget ****************** -->
-
-  <Stats stats={[{ title: '총 사용 유저', amount: '11K+' }]} />
-
   <!-- CallToAction Widget *********** -->
 
   <CallToAction

@@ -5,6 +5,8 @@ on:
     branches:
       - main
   workflow_dispatch:
+  schedule:
+    - cron: '17 15 * * *' # 00:17 KST
 
 permissions:
   contents: read
@@ -36,6 +38,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Refresh public statistics
+        run: node scripts/update-stats.mjs
+        env:
+          BOT_REPOSITORY: ${{ secrets.BOT_REPOSITORY }}
+          GH_TOKEN: ${{ secrets.BOT_STATS_TOKEN }}
 
       - name: Build
         run: npm run build
