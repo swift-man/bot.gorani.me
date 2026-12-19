@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
+import { activityStart, day } from '../src/utils/activity.mjs';
+
 const file = new URL('../public/bot-stats.json', import.meta.url);
-const day = 86400000;
+
 const kstDate = (time) => new Date(time + 9 * 3600000).toISOString().slice(0, 10);
 
 // Only locally defined messages are safe to print. CLI errors can include private URLs.
@@ -30,39 +32,78 @@ export function parseUsage(html) {
 }
 
 export function aggregate(times, today) {
-  const start = Date.parse(today) - 364 * day;
+  const start = activityStart(today);
   const counts = {};
   for (const time of times) {
     const date = kstDate(time);
     if (Date.parse(date) >= start && date <= today) counts[date] = (counts[date] ?? 0) + 1;
   }
-  return counts;
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => b.localeCompare(a)));
 }
 
-export function commits(today, local, env = process.env) {
-  const since = new Date(Date.parse(today) - 365 * day).toISOString();
+function readCommits(local, env) {
   const repo = env.BOT_REPOSITORY;
-  const options = { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 };
+  const options = {
+    env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 240000,
+    maxBuffer: 16 * 1024 * 1024,
+  };
   if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new StatsError('missing or invalid BOT_REPOSITORY');
   if (!local && env.GITHUB_ACTIONS && !env.GH_TOKEN) throw new StatsError('missing GH_TOKEN');
-  // Keep private commit metadata out of build logs and the public artifact.
-  const lines = local
-    ? execFileSync('git', ['-C', local, 'log', 'main', '--no-merges', '--format=%cI', '--since=' + since], options)
+  return local
+    ? execFileSync('git', ['-C', local, 'log', 'main', '--format=%H %cI %P'], options)
     : execFileSync(
         'gh',
         [
           'api',
           '--paginate',
-          'repos/' + repo + '/commits?sha=main&per_page=100&since=' + since,
+          'repos/' + repo + '/commits?sha=main&per_page=100',
           '--jq',
-          '.[] | select(.parents | length < 2) | .commit.committer.date',
+          '.[] | [.sha, .commit.committer.date, .parents[].sha] | @tsv',
         ],
         options
       );
-  const times = lines.trim().split(/\s+/).filter(Boolean).map(Date.parse);
-  const valid = times.filter(Number.isFinite);
-  if (times.length && !valid.length) throw new StatsError('invalid activity dates');
-  return aggregate(valid, today);
+}
+
+export function commits(today, local, env = process.env) {
+  // Keep identifiers in memory only. A failed source aborts the whole aggregate.
+  const unique = new Set();
+  const calendarTimes = [];
+  function collect(lines) {
+    let valid = false;
+    for (const line of lines.trim().split(/\r?\n/)) {
+      const [sha, timestamp, ...parents] = line.split(/\s+/);
+      if (!sha) continue;
+      const seen = unique.has(sha);
+      unique.add(sha);
+      const time = Date.parse(timestamp);
+      if (!Number.isFinite(time)) continue;
+      // The lifetime total includes merges; the calendar tracks non-merge work.
+      if (!seen && parents.length < 2) calendarTimes.push(time);
+      valid = true;
+    }
+    if (lines.trim() && !valid) throw new StatsError('invalid activity dates');
+  }
+  if (local) {
+    for (const path of Array.isArray(local) ? local : [local]) collect(readCommits(path, env));
+  } else {
+    const { FORTUNE_TOKEN, SITE_TOKEN, FORTUNE_REPOSITORY, SITE_REPOSITORY, ...base } = env;
+    const sources = [[base.BOT_REPOSITORY, base.GH_TOKEN]];
+    if (SITE_REPOSITORY || FORTUNE_REPOSITORY) {
+      if (!FORTUNE_REPOSITORY || !SITE_REPOSITORY)
+        throw new StatsError('missing FORTUNE_REPOSITORY or SITE_REPOSITORY');
+      sources.push(
+        [FORTUNE_REPOSITORY, FORTUNE_TOKEN || base.GH_TOKEN],
+        [SITE_REPOSITORY, SITE_TOKEN || base.GH_TOKEN]
+      );
+    }
+    for (const [BOT_REPOSITORY, GH_TOKEN] of sources) {
+      collect(readCommits(undefined, { ...base, BOT_REPOSITORY, GH_TOKEN }));
+    }
+  }
+  return { total: unique.size, counts: aggregate(calendarTimes, today) };
 }
 
 const validDate = (value) =>
@@ -83,6 +124,8 @@ function latest(key, saved, deployed, now) {
     return validCount(count) && typeof partial === 'boolean' ? { date, updatedAt, count, partial } : undefined;
   }
   if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return undefined;
+  const total = deployed.total === undefined ? saved?.total : deployed.total;
+  if (!validCount(total)) return undefined;
   const start = Date.parse(date) - 364 * day;
   if (
     !Object.entries(counts).every(
@@ -90,7 +133,14 @@ function latest(key, saved, deployed, now) {
     )
   )
     return undefined;
-  return { date, updatedAt, counts };
+  // Older deployments may still contain a full year of daily counts.
+  const cutoff = activityStart(date);
+  return {
+    date,
+    updatedAt,
+    total,
+    counts: Object.fromEntries(Object.entries(counts).filter(([key]) => Date.parse(key) >= cutoff)),
+  };
 }
 
 export async function loadUsage(request = fetch) {
@@ -115,7 +165,7 @@ export async function refresh(saved, deployed, { now = Date.now(), usage = loadU
     console.warn(`Usage unavailable: ${failureReason(error)}.`);
   }
   try {
-    stats.activity = { date, updatedAt: now, counts: activity(date) };
+    stats.activity = { date, updatedAt: now, ...activity(date) };
   } catch (error) {
     console.warn(`Activity unavailable: ${failureReason(error)}.`);
   }
@@ -138,7 +188,7 @@ export async function loadDeployed(request = fetch) {
 
 async function update() {
   const saved = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
-  const local = process.argv[2];
+  const local = process.argv.length > 2 ? process.argv.slice(2) : undefined;
   const deployed = local ? undefined : await loadDeployed();
   const stats = await refresh(saved, deployed, { activity: (date) => commits(date, local) });
   await writeFile(file, JSON.stringify(stats, null, 2) + '\n');

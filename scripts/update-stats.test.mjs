@@ -15,29 +15,30 @@ test('usage preserves the public partial-count warning and rejects unavailable c
   assert.throws(() => parseUsage('<p class="login-usage-count">인원 확인 불가</p>'));
 });
 
-test('activity uses KST midnight and includes only the last 365 days', () => {
+test('activity uses KST midnight and the last six months, including month-end clamping', () => {
   const times = [
-    '2024-12-31T14:59:59Z',
-    '2024-12-31T15:00:00Z',
+    '2025-06-30T14:59:59Z',
+    '2025-06-30T15:00:00Z',
     '2025-12-30T15:00:00Z',
     '2025-12-31T14:59:59Z',
     '2025-12-31T15:00:00Z',
   ];
-  assert.deepEqual(aggregate(times.map(Date.parse), '2025-12-31'), { '2025-01-01': 1, '2025-12-31': 2 });
+  assert.deepEqual(aggregate(times.map(Date.parse), '2025-12-31'), { '2025-07-01': 1, '2025-12-31': 2 });
+  assert.deepEqual(aggregate(['2024-02-29', '2024-03-01'].map(Date.parse), '2024-08-31'), { '2024-03-01': 1 });
 });
 
 const date = '2026-12-19';
 const now = Date.parse('2026-12-19T06:00:00Z');
 const snapshot = (updatedAt, value) => ({
   usage: { date, updatedAt, count: value, partial: false },
-  activity: { date, updatedAt, counts: { [date]: value } },
+  activity: { date, updatedAt, total: value + 100, counts: { [date]: value } },
 });
 const offline = () => {
   throw new Error('offline');
 };
 const unavailable = { now, usage: offline, activity: offline };
 
-test('local Git needs no Actions secrets and counts both branches by KST date without the merge', (t) => {
+test('local totals include old commits and merges once while the calendar counts recent non-merges', (t) => {
   const repo = mkdtempSync(join(tmpdir(), 'bot-activity-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   function git(time, ...args) {
@@ -60,15 +61,32 @@ test('local Git needs no Actions secrets and counts both branches by KST date wi
   const before = '2026-12-18T14:59:59Z';
   const after = '2026-12-18T15:00:00Z';
   git(before, 'init', '-q', '-b', 'main');
+  git('2025-01-01T00:00:00Z', 'commit', '--allow-empty', '-m', 'old');
   git(before, 'commit', '--allow-empty', '-m', 'base');
   git(before, 'switch', '-q', '-c', 'feature');
   git(after, 'commit', '--allow-empty', '-m', 'feature');
   git(after, 'switch', '-q', 'main');
   git(after, 'commit', '--allow-empty', '-m', 'main');
   git(after, 'merge', '--no-ff', 'feature', '-m', 'merge');
-  assert.equal(git(after, 'rev-list', '--count', 'main'), '4');
+  assert.equal(git(after, 'rev-list', '--count', 'main'), '5');
   const env = { PATH: process.env.PATH, HOME: repo, GIT_CONFIG_NOSYSTEM: '1', GITHUB_ACTIONS: 'true' };
-  assert.deepEqual(commits(date, repo, env), { '2026-12-18': 1, '2026-12-19': 2 });
+  assert.deepEqual(commits(date, repo, env), { total: 5, counts: { '2026-12-18': 1, '2026-12-19': 2 } });
+  const copy = join(repo, 'copy');
+  git(after, 'clone', '-q', '--local', repo, copy);
+  git(after, 'commit', '--allow-empty', '-m', 'one more');
+  assert.deepEqual(commits(date, [repo, copy], env), { total: 6, counts: { '2026-12-18': 1, '2026-12-19': 3 } });
+  assert.throws(() => commits(date, [repo, join(repo, 'missing')], env));
+});
+
+test('old snapshots retain only six months when the activity source is unavailable', async () => {
+  const saved = snapshot(now - 2000, 2);
+  const previous = snapshot(now - 1000, 5);
+  delete previous.activity.total;
+  previous.activity.counts['2026-06-19'] = 3;
+  previous.activity.counts['2026-06-20'] = 4;
+  const result = await refresh(saved, previous, unavailable);
+  assert.equal(result.activity.total, saved.activity.total);
+  assert.deepEqual(result.activity.counts, { '2026-06-20': 4, [date]: 5 });
 });
 
 test('activity configuration failures preserve deployed counts while usage refreshes', async (t) => {
@@ -83,6 +101,7 @@ test('activity configuration failures preserve deployed counts while usage refre
     [{ BOT_REPOSITORY: '' }, 'missing or invalid BOT_REPOSITORY'],
     [{ BOT_REPOSITORY: 'invalid' }, 'missing or invalid BOT_REPOSITORY'],
     [{ BOT_REPOSITORY: repo, GH_TOKEN: '' }, 'missing GH_TOKEN'],
+    [{ BOT_REPOSITORY: repo, SITE_REPOSITORY: repo }, 'missing FORTUNE_REPOSITORY or SITE_REPOSITORY'],
     [{ BOT_REPOSITORY: repo, GH_TOKEN: 'fixture' }, 'command not found'],
   ]) {
     const env = { PATH: emptyPath, GITHUB_ACTIONS: 'true', ...settings };
@@ -175,7 +194,10 @@ test('only a missing deployment can bootstrap from the checkout when sources fai
   ]) {
     const failed = await loadDeployed(request);
     await assert.rejects(refresh(saved, failed, unavailable), /Cannot recover/);
-    await assert.rejects(refresh(saved, failed, { ...unavailable, activity: () => ({ [date]: 5 }) }), /Cannot recover/);
+    await assert.rejects(
+      refresh(saved, failed, { ...unavailable, activity: () => ({ total: 105, counts: { [date]: 5 } }) }),
+      /Cannot recover/
+    );
     await assert.rejects(
       refresh(saved, failed, { ...unavailable, usage: () => ({ count: 5, partial: false }) }),
       /Cannot recover/
@@ -184,7 +206,7 @@ test('only a missing deployment can bootstrap from the checkout when sources fai
       await refresh(saved, failed, {
         now,
         usage: () => ({ count: 5, partial: false }),
-        activity: () => ({ [date]: 5 }),
+        activity: () => ({ total: 105, counts: { [date]: 5 } }),
       }),
       snapshot(now, 5)
     );
