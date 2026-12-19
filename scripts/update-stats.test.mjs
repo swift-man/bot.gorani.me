@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { aggregate, commits, loadDeployed, loadUsage, parseUsage, refresh } from './update-stats.mjs';
@@ -78,14 +78,54 @@ test('local totals include old commits and merges once while the calendar counts
   assert.throws(() => commits(date, [repo, join(repo, 'missing')], env));
 });
 
-test('old snapshots retain only six months when the activity source is unavailable', async () => {
+test('remote TSV uses each repository token, deduplicates commits and excludes merges from the calendar', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bot-gh-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!/bin/sh
+case "$3:$GH_TOKEN" in
+  repos/test/bot/commits*:bot) printf 'a\\t2026-12-18T15:00:00Z\\nb\\t2026-12-19T00:00:00Z\\ta\\tc\\n' ;;
+  repos/test/fortune/commits*:fortune) printf 'a\\t2026-12-18T15:00:00Z\\n' ;;
+  repos/test/site/commits*:site) printf 'c\\t2026-12-18T14:59:59Z\\td\\n' ;;
+  *) exit 1 ;;
+esac
+`,
+    { mode: 0o700 }
+  );
+  const env = {
+    PATH: dir,
+    GITHUB_ACTIONS: 'true',
+    BOT_REPOSITORY: 'test/bot',
+    GH_TOKEN: 'bot',
+    FORTUNE_REPOSITORY: 'test/fortune',
+    FORTUNE_TOKEN: 'fortune',
+    SITE_REPOSITORY: 'test/site',
+    SITE_TOKEN: 'site',
+  };
+  assert.deepEqual(commits(date, undefined, env), { total: 3, counts: { '2026-12-18': 1, [date]: 1 } });
+  assert.throws(() => commits(date, undefined, { ...env, SITE_TOKEN: 'wrong' }));
+});
+
+test('legacy activity requires a fresh collection instead of mixing snapshots', async () => {
   const saved = snapshot(now - 2000, 2);
   const previous = snapshot(now - 1000, 5);
   delete previous.activity.total;
+  await assert.rejects(refresh(saved, previous, unavailable), /Cannot recover/);
+  const result = await refresh(saved, previous, {
+    ...unavailable,
+    activity: () => ({ total: 107, counts: { [date]: 7 } }),
+  });
+  assert.deepEqual(result.activity, snapshot(now, 7).activity);
+});
+
+test('complete snapshots retain only six months when the activity source is unavailable', async () => {
+  const saved = snapshot(now - 2000, 2);
+  const previous = snapshot(now - 1000, 5);
   previous.activity.counts['2026-06-19'] = 3;
   previous.activity.counts['2026-06-20'] = 4;
   const result = await refresh(saved, previous, unavailable);
-  assert.equal(result.activity.total, saved.activity.total);
+  assert.equal(result.activity.total, previous.activity.total);
   assert.deepEqual(result.activity.counts, { '2026-06-20': 4, [date]: 5 });
 });
 

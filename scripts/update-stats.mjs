@@ -124,7 +124,8 @@ function latest(key, saved, deployed, now) {
     return validCount(count) && typeof partial === 'boolean' ? { date, updatedAt, count, partial } : undefined;
   }
   if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return undefined;
-  const total = deployed.total === undefined ? saved?.total : deployed.total;
+  // Never combine a legacy calendar with a lifetime total from a different collection.
+  const { total } = deployed;
   if (!validCount(total)) return undefined;
   const start = Date.parse(date) - 364 * day;
   if (
