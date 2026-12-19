@@ -39,12 +39,12 @@ export function aggregate(times, today) {
   return counts;
 }
 
-export function commits(today, local) {
+export function commits(today, local, env = process.env) {
   const since = new Date(Date.parse(today) - 365 * day).toISOString();
-  const repo = process.env.BOT_REPOSITORY;
-  const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 };
+  const repo = env.BOT_REPOSITORY;
+  const options = { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 };
   if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new StatsError('missing or invalid BOT_REPOSITORY');
-  if (!local && process.env.GITHUB_ACTIONS && !process.env.GH_TOKEN) throw new StatsError('missing GH_TOKEN');
+  if (!local && env.GITHUB_ACTIONS && !env.GH_TOKEN) throw new StatsError('missing GH_TOKEN');
   // Keep private commit metadata out of build logs and the public artifact.
   const lines = local
     ? execFileSync('git', ['-C', local, 'log', 'main', '--no-merges', '--format=%cI', '--since=' + since], options)
