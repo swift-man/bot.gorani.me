@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregate, loadDeployed, parseUsage, refresh } from './update-stats.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { aggregate, commits, loadDeployed, loadUsage, parseUsage, refresh } from './update-stats.mjs';
 
 test('usage preserves the public partial-count warning and rejects unavailable counts', () => {
   assert.deepEqual(parseUsage('<p class="login-usage-count">약 12,130명 · 일부 방 미확인</p>'), {
@@ -32,6 +36,77 @@ const offline = () => {
   throw new Error('offline');
 };
 const unavailable = { now, usage: offline, activity: offline };
+
+test('local collection counts both branches by KST commit date but skips the merge', (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'bot-activity-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  function git(time, ...args) {
+    return execFileSync('git', args, {
+      cwd: repo,
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        HOME: repo,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.invalid',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.invalid',
+        GIT_AUTHOR_DATE: '2026-12-17T00:00:00Z',
+        GIT_COMMITTER_DATE: time,
+      },
+    }).trim();
+  }
+  const before = '2026-12-18T14:59:59Z';
+  const after = '2026-12-18T15:00:00Z';
+  git(before, 'init', '-q', '-b', 'main');
+  git(before, 'commit', '--allow-empty', '-m', 'base');
+  git(before, 'switch', '-q', '-c', 'feature');
+  git(after, 'commit', '--allow-empty', '-m', 'feature');
+  git(after, 'switch', '-q', 'main');
+  git(after, 'commit', '--allow-empty', '-m', 'main');
+  git(after, 'merge', '--no-ff', 'feature', '-m', 'merge');
+  assert.equal(git(after, 'rev-list', '--count', 'main'), '4');
+  assert.deepEqual(commits(date, repo), { '2026-12-18': 1, '2026-12-19': 2 });
+});
+
+test('warnings identify failures without exposing private command output or response bodies', async (t) => {
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const saved = snapshot(now - 1000, 5);
+  const cliFailure = () => {
+    throw Object.assign(new Error('gh api repos/private/repository'), {
+      stderr: 'gh: private/repository (HTTP 403)',
+    });
+  };
+  const result = await refresh(saved, saved, {
+    now,
+    usage: () => loadUsage(async () => new Response('private response', { status: 503 })),
+    activity: cliFailure,
+  });
+  assert.deepEqual(result, saved);
+  await refresh(saved, saved, {
+    now,
+    usage: () => parseUsage('private markup'),
+    activity: () => {
+      throw Object.assign(new Error('private command'), { code: 'ETIMEDOUT' });
+    },
+  });
+  await loadDeployed(async () => new Response('private invalid JSON'));
+  await loadDeployed(async () => {
+    throw new Error('private URL');
+  });
+  assert.deepEqual(
+    warnings.mock.calls.map((call) => call.arguments),
+    [
+      ['Usage unavailable: HTTP 503.'],
+      ['Activity unavailable: HTTP 403.'],
+      ['Usage unavailable: missing usage count.'],
+      ['Activity unavailable: timeout.'],
+      ['Deployed statistics unavailable: invalid JSON.'],
+      ['Deployed statistics unavailable: request failed.'],
+    ]
+  );
+});
 
 test('failed same-day refresh preserves the most recent successful collection per source', async () => {
   const old = snapshot(now - 2000, 2);

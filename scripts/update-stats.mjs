@@ -6,11 +6,26 @@ const file = new URL('../public/bot-stats.json', import.meta.url);
 const day = 86400000;
 const kstDate = (time) => new Date(time + 9 * 3600000).toISOString().slice(0, 10);
 
+// Only locally defined messages are safe to print. CLI errors can include private URLs.
+class StatsError extends Error {}
+
+function failureReason(error) {
+  if (error instanceof StatsError) return error.message;
+  if (error?.name === 'TimeoutError' || error?.code === 'ETIMEDOUT') return 'timeout';
+  if (error?.code === 'ENOENT') return 'command not found';
+  if (error instanceof SyntaxError) return 'invalid JSON';
+  if (error?.stderr !== undefined) {
+    const status = String(error.stderr).match(/\(HTTP ([45]\d{2})\)/);
+    return status ? `HTTP ${status[1]}` : 'command failed';
+  }
+  return 'request failed';
+}
+
 export function parseUsage(html) {
   const match = html.match(/<p class="login-usage-count">\s*약 ([\d,]+)명( · 일부 방 미확인)?\s*<\/p>/);
-  if (!match) throw new Error('Missing usage count');
+  if (!match) throw new StatsError('missing usage count');
   const count = Number(match[1].replaceAll(',', ''));
-  if (!Number.isSafeInteger(count)) throw new Error('Invalid usage count');
+  if (!Number.isSafeInteger(count)) throw new StatsError('invalid usage count');
   return { count, partial: Boolean(match[2]) };
 }
 
@@ -24,11 +39,12 @@ export function aggregate(times, today) {
   return counts;
 }
 
-function commits(today, local) {
+export function commits(today, local) {
   const since = new Date(Date.parse(today) - 365 * day).toISOString();
   const repo = process.env.BOT_REPOSITORY;
   const options = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 };
-  if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error('Missing repository');
+  if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new StatsError('missing or invalid BOT_REPOSITORY');
+  if (!local && process.env.GITHUB_ACTIONS && !process.env.GH_TOKEN) throw new StatsError('missing GH_TOKEN');
   // Keep private commit metadata out of build logs and the public artifact.
   const lines = local
     ? execFileSync('git', ['-C', local, 'log', 'main', '--no-merges', '--format=%cI', '--since=' + since], options)
@@ -45,7 +61,7 @@ function commits(today, local) {
       );
   const times = lines.trim().split(/\s+/).filter(Boolean).map(Date.parse);
   const valid = times.filter(Number.isFinite);
-  if (times.length && !valid.length) throw new Error('Invalid activity dates');
+  if (times.length && !valid.length) throw new StatsError('invalid activity dates');
   return aggregate(valid, today);
 }
 
@@ -77,9 +93,9 @@ function latest(key, saved, deployed, now) {
   return { date, updatedAt, counts };
 }
 
-async function loadUsage() {
-  const res = await fetch('https://talk.gorani.me/', { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error();
+export async function loadUsage(request = fetch) {
+  const res = await request('https://talk.gorani.me/', { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new StatsError(`HTTP ${res.status}`);
   return parseUsage(await res.text());
 }
 
@@ -95,13 +111,13 @@ export async function refresh(saved, deployed, { now = Date.now(), usage = loadU
         };
   try {
     stats.usage = { date, updatedAt: now, ...(await usage()) };
-  } catch {
-    console.warn('Usage unavailable.');
+  } catch (error) {
+    console.warn(`Usage unavailable: ${failureReason(error)}.`);
   }
   try {
     stats.activity = { date, updatedAt: now, counts: activity(date) };
-  } catch {
-    console.warn('Activity unavailable; check BOT_REPOSITORY and GH_TOKEN.');
+  } catch (error) {
+    console.warn(`Activity unavailable: ${failureReason(error)}.`);
   }
   if (!stats.activity || !stats.usage)
     throw new Error('Cannot recover latest statistics; refusing to replace the current deployment');
@@ -112,9 +128,10 @@ export async function loadDeployed(request = fetch) {
   try {
     const res = await request('https://bot.gorani.me/bot-stats.json', { signal: AbortSignal.timeout(8000) });
     if (res.status === 404) return undefined;
-    if (res.ok) return (await res.json()) ?? null;
-  } catch {
-    console.warn('Could not read deployed statistics.');
+    if (!res.ok) throw new StatsError(`HTTP ${res.status}`);
+    return (await res.json()) ?? null;
+  } catch (error) {
+    console.warn(`Deployed statistics unavailable: ${failureReason(error)}.`);
   }
   return null;
 }
