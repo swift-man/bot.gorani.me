@@ -37,7 +37,7 @@ const offline = () => {
 };
 const unavailable = { now, usage: offline, activity: offline };
 
-test('local collection counts both branches by KST commit date but skips the merge', (t) => {
+test('local Git needs no Actions secrets and counts both branches by KST date without the merge', (t) => {
   const repo = mkdtempSync(join(tmpdir(), 'bot-activity-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   function git(time, ...args) {
@@ -67,7 +67,37 @@ test('local collection counts both branches by KST commit date but skips the mer
   git(after, 'commit', '--allow-empty', '-m', 'main');
   git(after, 'merge', '--no-ff', 'feature', '-m', 'merge');
   assert.equal(git(after, 'rev-list', '--count', 'main'), '4');
-  assert.deepEqual(commits(date, repo), { '2026-12-18': 1, '2026-12-19': 2 });
+  const env = { PATH: process.env.PATH, HOME: repo, GIT_CONFIG_NOSYSTEM: '1', GITHUB_ACTIONS: 'true' };
+  assert.deepEqual(commits(date, repo, env), { '2026-12-18': 1, '2026-12-19': 2 });
+});
+
+test('activity configuration failures preserve deployed counts while usage refreshes', async (t) => {
+  // Even if a configuration check regresses, no real GitHub CLI can run.
+  const emptyPath = mkdtempSync(join(tmpdir(), 'bot-no-cli-'));
+  t.after(() => rmSync(emptyPath, { recursive: true, force: true }));
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const saved = snapshot(now - 2000, 2);
+  const deployed = snapshot(now - 1000, 5);
+  const repo = 'fixture/example';
+  for (const [settings, reason] of [
+    [{ BOT_REPOSITORY: '' }, 'missing or invalid BOT_REPOSITORY'],
+    [{ BOT_REPOSITORY: 'invalid' }, 'missing or invalid BOT_REPOSITORY'],
+    [{ BOT_REPOSITORY: repo, GH_TOKEN: '' }, 'missing GH_TOKEN'],
+    [{ BOT_REPOSITORY: repo, GH_TOKEN: 'fixture' }, 'command not found'],
+  ]) {
+    const env = { PATH: emptyPath, GITHUB_ACTIONS: 'true', ...settings };
+    warnings.mock.resetCalls();
+    const result = await refresh(saved, deployed, {
+      now,
+      usage: () => ({ count: 8, partial: false }),
+      activity: (today) => commits(today, undefined, env),
+    });
+    assert.deepEqual(result, { usage: snapshot(now, 8).usage, activity: deployed.activity });
+    assert.deepEqual(
+      warnings.mock.calls.map((call) => call.arguments),
+      [[`Activity unavailable: ${reason}.`]]
+    );
+  }
 });
 
 test('warnings identify failures without exposing private command output or response bodies', async (t) => {
