@@ -1,0 +1,213 @@
+---
+interface Props {
+  activity: { date: string; counts: Record<string, number> };
+}
+const { activity } = Astro.props;
+
+const end = Date.parse(activity.date);
+const days = Array.from({ length: 365 }, (_, i) => {
+  const date = new Date(end - (364 - i) * 86400000);
+  const key = date.toISOString().slice(0, 10);
+  const count = activity.counts[key] ?? 0;
+  return {
+    key,
+    count,
+    weekday: date.getUTCDay(),
+    month: date.getUTCMonth() + 1,
+    level: count >= 10 ? 2 : count > 0 ? 1 : 0,
+  };
+});
+const weeks = Array.from({ length: 53 }, (_, i) =>
+  days.slice(Math.max(0, i * 7 - days[0].weekday), (i + 1) * 7 - days[0].weekday)
+);
+const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.count, 0).toLocaleString('ko-KR')}회 · ${days.filter((d) => d.count).length}일 활동`;
+---
+
+<section aria-labelledby="activity-title" class="mx-auto max-w-6xl px-4 md:px-6 pt-12 md:pt-16">
+  <div class="text-center mb-8 break-keep">
+    <h2 id="activity-title" class="text-2xl md:text-4xl font-bold tracking-tight">토깽이는 매일 성장하고 있어요.</h2>
+    <p class="mt-3 text-muted text-balance">더 편리하고 안정적인 채팅방을 위해 꾸준히 업데이트하고 있습니다.</p>
+  </div>
+  <div class="panel" data-bot-activity>
+    <h3>토깽이 업데이트 기록</h3>
+    <div class="legend">
+      <span data-level="2"></span>10회 이상
+      <span data-level="1"></span>1~9회
+      <span data-level="0"></span>업데이트 없음
+    </div>
+    <div class="frame">
+      <div class="week labels" aria-hidden="true">
+        <span></span><span></span><span>월</span><span></span><span>수</span><span></span><span>금</span>
+      </div>
+      <div class="calendar">
+        {
+          weeks.map((week, i) => (
+            <div class="week">
+              <span>
+                {i < 52 && week[0].month !== weeks[i - 1]?.[0].month && week[0].weekday === 0
+                  ? week[0].month + '월'
+                  : ''}
+              </span>
+              {week.map((d) => (
+                <button
+                  type="button"
+                  style={`grid-row:${d.weekday + 2}`}
+                  data-level={d.level}
+                  tabindex={d.key === activity.date ? 0 : -1}
+                  aria-label={`${d.key} · 업데이트 ${d.count}회`}
+                />
+              ))}
+            </div>
+          ))
+        }
+      </div>
+    </div>
+    <div class="activity-summary">
+      <time datetime={activity.date}>{activity.date} 기준</time>
+      <output>{summary}</output>
+    </div>
+  </div>
+</section>
+<style>
+  .panel {
+    container-type: inline-size;
+    --cream: #f2e6d6;
+    background: #15120d;
+    color: #a89c8d;
+    border-radius: 20px;
+    padding: clamp(14px, 3vw, 36px);
+  }
+  .panel h3 {
+    color: var(--cream);
+    font-size: clamp(19px, 5.25cqw, 32px);
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    margin: 1.3em 0 1.8em;
+    font-size: clamp(11px, 2.9cqw, 16px);
+    line-height: 1;
+  }
+  .legend span {
+    width: 0.95em;
+    border-radius: 23%;
+    box-shadow: inset 0 0 0 0.11em var(--cream);
+  }
+  .legend span:not(:first-child) {
+    margin-left: 0.7em;
+  }
+  .frame {
+    --gap: clamp(3px, 1cqw, 5px);
+    display: flex;
+    gap: var(--gap);
+    background: #242019;
+    border: clamp(2px, 0.52cqw, 4px) solid var(--cream);
+    border-radius: clamp(13px, 3.5cqw, 28px);
+    box-shadow: clamp(3px, 1cqw, 7px) clamp(4px, 1.1cqw, 9px) 0 #030201;
+    padding: clamp(10px, 3.2cqw, 26px) clamp(10px, 3cqw, 26px) clamp(13px, 4.5cqw, 32px);
+    font-size: clamp(10px, 2.65cqw, 14px);
+  }
+  .calendar {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    gap: var(--gap);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 3px 4px 1px;
+  }
+  .week {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1.85em repeat(7, 1fr);
+    gap: var(--gap);
+    line-height: 1;
+    white-space: nowrap;
+    align-items: center;
+  }
+  .labels {
+    width: 1em;
+    margin: 2px 0 4px;
+  }
+  [data-level] {
+    background: #433a2f;
+    aspect-ratio: 1;
+    width: 100%;
+    border-radius: 35%;
+  }
+  [data-level='1'] {
+    background: #f6a070;
+  }
+  [data-level='2'] {
+    background: #f65b24;
+  }
+  button:not([data-level='0']) {
+    box-shadow:
+      inset 0 0 0 clamp(1px, 0.34cqw, 1.6px) var(--cream),
+      0.13em 0.18em 0 #030201;
+  }
+  button:is(:hover, :focus-visible) {
+    outline: 1px solid var(--cream);
+    outline-offset: 1px;
+  }
+  .activity-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5em;
+    margin-top: 1.5em;
+    font-size: clamp(11px, 2.8cqw, 14px);
+    text-align: right;
+  }
+  @container (max-width: 830px) {
+    .calendar {
+      grid-template-columns: repeat(53, max(24px, (100% - 18 * var(--gap)) / 19));
+    }
+  }
+</style>
+<script>
+  function setup() {
+    const panel = document.querySelector('[data-bot-activity]');
+    const output = panel?.querySelector('output');
+    const calendar = panel?.querySelector('.calendar');
+    if (!panel || !output || !calendar || panel.hasAttribute('data-ready')) return;
+    panel.setAttribute('data-ready', '');
+    calendar.scrollLeft = calendar.scrollWidth;
+    const summary = output.textContent;
+    calendar.addEventListener('pointerleave', (e) => {
+      if ((e as PointerEvent).pointerType === 'mouse') output.textContent = summary;
+    });
+    const buttons = Array.from(calendar.querySelectorAll('button'));
+    const offsets = new Map([
+      ['ArrowLeft', -7],
+      ['ArrowRight', 7],
+      ['ArrowUp', -1],
+      ['ArrowDown', 1],
+    ]);
+    let current = buttons.find((button) => button.tabIndex === 0);
+    buttons.forEach((button, index) => {
+      const show = () => {
+        output.textContent = button.getAttribute('aria-label');
+      };
+      button.onpointerenter = show;
+      button.onclick = button.onfocus = () => {
+        if (current) current.tabIndex = -1;
+        current = button;
+        button.tabIndex = 0;
+        show();
+      };
+      button.onkeydown = (e) => {
+        const offset = offsets.get(e.key);
+        if (!offset) return;
+        e.preventDefault();
+        buttons[index + offset]?.focus();
+      };
+    });
+  }
+  setup();
+  document.addEventListener('astro:page-load', setup);
+</script>
