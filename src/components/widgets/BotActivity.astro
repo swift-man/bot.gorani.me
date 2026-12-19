@@ -165,7 +165,7 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
   }
   @container (max-width: 830px) {
     .calendar {
-      grid-template-columns: repeat(53, calc((100% - 18 * var(--gap)) / 19));
+      grid-template-columns: repeat(53, max(24px, (100% - 18 * var(--gap)) / 19));
     }
   }
 </style>

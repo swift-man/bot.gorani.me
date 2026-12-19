@@ -43,7 +43,10 @@ function commits(today, local) {
         ],
         options
       );
-  return aggregate(lines.trim().split(/\s+/).filter(Boolean).map(Date.parse), today);
+  const times = lines.trim().split(/\s+/).filter(Boolean).map(Date.parse);
+  const valid = times.filter(Number.isFinite);
+  if (times.length && !valid.length) throw new Error('Invalid activity dates');
+  return aggregate(valid, today);
 }
 
 const validDate = (value) =>
@@ -54,23 +57,23 @@ const validDate = (value) =>
 const validCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function latest(key, saved, deployed, now) {
-  if (!validDate(deployed?.date) || deployed.date > kstDate(now)) return saved;
+  if (!validDate(deployed?.date) || deployed.date > kstDate(now)) return undefined;
   const { date, updatedAt, count, partial, counts } = deployed;
   if (updatedAt !== undefined && (!validCount(updatedAt) || updatedAt > now || kstDate(updatedAt) !== date))
-    return saved;
+    return undefined;
   // For legacy snapshots without timestamps, prefer the deployed copy on equal dates.
   if (saved && (date < saved.date || (date === saved.date && (updatedAt ?? 0) < (saved.updatedAt ?? 0)))) return saved;
   if (key === 'usage') {
-    return validCount(count) && typeof partial === 'boolean' ? { date, updatedAt, count, partial } : saved;
+    return validCount(count) && typeof partial === 'boolean' ? { date, updatedAt, count, partial } : undefined;
   }
-  if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return saved;
+  if (!counts || typeof counts !== 'object' || Array.isArray(counts)) return undefined;
   const start = Date.parse(date) - 364 * day;
   if (
     !Object.entries(counts).every(
       ([key, value]) => validDate(key) && key <= date && Date.parse(key) >= start && validCount(value)
     )
   )
-    return saved;
+    return undefined;
   return { date, updatedAt, counts };
 }
 
@@ -82,36 +85,44 @@ async function loadUsage() {
 
 export async function refresh(saved, deployed, { now = Date.now(), usage = loadUsage, activity = commits } = {}) {
   const date = kstDate(now);
-  const stats = {
-    usage: latest('usage', saved.usage, deployed?.usage, now),
-    activity: latest('activity', saved.activity, deployed?.activity, now),
-  };
+  // Only an explicit 404 (or local generation) permits bootstrapping from the checkout.
+  const stats =
+    deployed === undefined
+      ? { ...saved }
+      : {
+          usage: latest('usage', saved.usage, deployed?.usage, now),
+          activity: latest('activity', saved.activity, deployed?.activity, now),
+        };
   try {
     stats.usage = { date, updatedAt: now, ...(await usage()) };
   } catch {
-    console.warn('Usage unavailable; keeping previous count.');
+    console.warn('Usage unavailable.');
   }
   try {
     stats.activity = { date, updatedAt: now, counts: activity(date) };
   } catch {
-    console.warn('Activity unavailable; check BOT_REPOSITORY and GH_TOKEN. Keeping previous counts.');
+    console.warn('Activity unavailable; check BOT_REPOSITORY and GH_TOKEN.');
   }
-  if (!stats.activity || !stats.usage) throw new Error('Incomplete initial snapshot');
+  if (!stats.activity || !stats.usage)
+    throw new Error('Cannot recover latest statistics; refusing to replace the current deployment');
   return stats;
+}
+
+export async function loadDeployed(request = fetch) {
+  try {
+    const res = await request('https://bot.gorani.me/bot-stats.json', { signal: AbortSignal.timeout(8000) });
+    if (res.status === 404) return undefined;
+    if (res.ok) return (await res.json()) ?? null;
+  } catch {
+    console.warn('Could not read deployed statistics.');
+  }
+  return null;
 }
 
 async function update() {
   const saved = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'));
   const local = process.argv[2];
-  let deployed;
-  if (!local) {
-    try {
-      const res = await fetch('https://bot.gorani.me/bot-stats.json', { signal: AbortSignal.timeout(8000) });
-      if (res.ok) deployed = await res.json();
-    } catch {
-      console.warn('Using checked-in snapshot.');
-    }
-  }
+  const deployed = local ? undefined : await loadDeployed();
   const stats = await refresh(saved, deployed, { activity: (date) => commits(date, local) });
   await writeFile(file, JSON.stringify(stats, null, 2) + '\n');
 }
