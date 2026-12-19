@@ -88,7 +88,7 @@ case "$3:$GH_TOKEN" in
   repos/test/bot/commits*:bot) printf 'a\\t2026-12-18T15:00:00Z\\nb\\t2026-12-19T00:00:00Z\\ta\\tc\\n' ;;
   repos/test/fortune/commits*:fortune) printf 'a\\t2026-12-18T15:00:00Z\\n' ;;
   repos/test/site/commits*:site) printf 'c\\t2026-12-18T14:59:59Z\\td\\n' ;;
-  *) exit 1 ;;
+  *) echo "private/path $GH_TOKEN (HTTP 404)" >&2; exit 1 ;;
 esac
 `,
     { mode: 0o700 }
@@ -104,7 +104,12 @@ esac
     SITE_TOKEN: 'site',
   };
   assert.deepEqual(commits(date, undefined, env), { total: 3, counts: { '2026-12-18': 1, [date]: 1 } });
-  assert.throws(() => commits(date, undefined, { ...env, SITE_TOKEN: 'wrong' }));
+  assert.throws(() => commits(date, undefined, { ...env, SITE_TOKEN: 'wrong' }), {
+    message: 'SITE_REPOSITORY: HTTP 404',
+  });
+  assert.throws(() => commits(date, undefined, { ...env, FORTUNE_REPOSITORY: 'invalid' }), {
+    message: 'FORTUNE_REPOSITORY: missing or invalid repository',
+  });
 });
 
 test('legacy activity requires a fresh collection instead of mixing snapshots', async () => {
@@ -138,11 +143,11 @@ test('activity configuration failures preserve deployed counts while usage refre
   const deployed = snapshot(now - 1000, 5);
   const repo = 'fixture/example';
   for (const [settings, reason] of [
-    [{ BOT_REPOSITORY: '' }, 'missing or invalid BOT_REPOSITORY'],
-    [{ BOT_REPOSITORY: 'invalid' }, 'missing or invalid BOT_REPOSITORY'],
-    [{ BOT_REPOSITORY: repo, GH_TOKEN: '' }, 'missing GH_TOKEN'],
+    [{ BOT_REPOSITORY: '' }, 'BOT_REPOSITORY: missing or invalid repository'],
+    [{ BOT_REPOSITORY: 'invalid' }, 'BOT_REPOSITORY: missing or invalid repository'],
+    [{ BOT_REPOSITORY: repo, GH_TOKEN: '' }, 'BOT_REPOSITORY: missing GH_TOKEN'],
     [{ BOT_REPOSITORY: repo, SITE_REPOSITORY: repo }, 'missing FORTUNE_REPOSITORY or SITE_REPOSITORY'],
-    [{ BOT_REPOSITORY: repo, GH_TOKEN: 'fixture' }, 'command not found'],
+    [{ BOT_REPOSITORY: repo, GH_TOKEN: 'fixture' }, 'BOT_REPOSITORY: command not found'],
   ]) {
     const env = { PATH: emptyPath, GITHUB_ACTIONS: 'true', ...settings };
     warnings.mock.resetCalls();

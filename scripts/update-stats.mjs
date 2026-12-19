@@ -41,8 +41,7 @@ export function aggregate(times, today) {
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => b.localeCompare(a)));
 }
 
-function readCommits(local, env) {
-  const repo = env.BOT_REPOSITORY;
+function readCommits(local, env, repo) {
   const options = {
     env,
     encoding: 'utf8',
@@ -50,7 +49,7 @@ function readCommits(local, env) {
     timeout: 240000,
     maxBuffer: 16 * 1024 * 1024,
   };
-  if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new StatsError('missing or invalid BOT_REPOSITORY');
+  if (!local && !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new StatsError('missing or invalid repository');
   if (!local && env.GITHUB_ACTIONS && !env.GH_TOKEN) throw new StatsError('missing GH_TOKEN');
   return local
     ? execFileSync('git', ['-C', local, 'log', 'main', '--format=%H %cI %P'], options)
@@ -89,18 +88,22 @@ export function commits(today, local, env = process.env) {
   if (local) {
     for (const path of Array.isArray(local) ? local : [local]) collect(readCommits(path, env));
   } else {
-    const { FORTUNE_TOKEN, SITE_TOKEN, FORTUNE_REPOSITORY, SITE_REPOSITORY, ...base } = env;
-    const sources = [[base.BOT_REPOSITORY, base.GH_TOKEN]];
+    const { BOT_REPOSITORY, FORTUNE_TOKEN, SITE_TOKEN, FORTUNE_REPOSITORY, SITE_REPOSITORY, ...base } = env;
+    const sources = [['BOT_REPOSITORY', BOT_REPOSITORY, base.GH_TOKEN]];
     if (SITE_REPOSITORY || FORTUNE_REPOSITORY) {
       if (!FORTUNE_REPOSITORY || !SITE_REPOSITORY)
         throw new StatsError('missing FORTUNE_REPOSITORY or SITE_REPOSITORY');
       sources.push(
-        [FORTUNE_REPOSITORY, FORTUNE_TOKEN || base.GH_TOKEN],
-        [SITE_REPOSITORY, SITE_TOKEN || base.GH_TOKEN]
+        ['FORTUNE_REPOSITORY', FORTUNE_REPOSITORY, FORTUNE_TOKEN || base.GH_TOKEN],
+        ['SITE_REPOSITORY', SITE_REPOSITORY, SITE_TOKEN || base.GH_TOKEN]
       );
     }
-    for (const [BOT_REPOSITORY, GH_TOKEN] of sources) {
-      collect(readCommits(undefined, { ...base, BOT_REPOSITORY, GH_TOKEN }));
+    for (const [source, repo, GH_TOKEN] of sources) {
+      try {
+        collect(readCommits(undefined, { ...base, GH_TOKEN }, repo));
+      } catch (error) {
+        throw new StatsError(source + ': ' + failureReason(error));
+      }
     }
   }
   return { total: unique.size, counts: aggregate(calendarTimes, today) };
