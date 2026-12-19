@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregate, parseUsage } from './update-stats.mjs';
+import { aggregate, parseUsage, refresh } from './update-stats.mjs';
 
 test('usage preserves the public partial-count warning and rejects unavailable counts', () => {
   assert.deepEqual(parseUsage('<p class="login-usage-count">약 12,130명 · 일부 방 미확인</p>'), {
@@ -20,4 +20,41 @@ test('activity uses KST midnight and includes only the last 365 days', () => {
     '2025-12-31T15:00:00Z',
   ];
   assert.deepEqual(aggregate(times.map(Date.parse), '2025-12-31'), { '2025-01-01': 1, '2025-12-31': 2 });
+});
+
+const date = '2026-12-19';
+const now = Date.parse('2026-12-19T06:00:00Z');
+const snapshot = (updatedAt, value) => ({
+  usage: { date, updatedAt, count: value, partial: false },
+  activity: { date, updatedAt, counts: { [date]: value } },
+});
+const offline = () => {
+  throw new Error('offline');
+};
+const unavailable = { now, usage: offline, activity: offline };
+
+test('failed same-day refresh preserves the most recent successful collection per source', async () => {
+  const old = snapshot(now - 2000, 2);
+  const recent = snapshot(now - 1000, 5);
+  assert.deepEqual(await refresh(old, recent, unavailable), recent);
+  assert.deepEqual(await refresh(recent, old, unavailable), recent);
+  assert.deepEqual(await refresh(old, recent, { ...unavailable, usage: () => ({ count: 12, partial: true }) }), {
+    usage: { date, updatedAt: now, count: 12, partial: true },
+    activity: recent.activity,
+  });
+});
+
+test('legacy snapshots prefer the deployed copy on equal dates', async () => {
+  const deployed = snapshot(undefined, 5);
+  assert.deepEqual(await refresh(snapshot(undefined, 2), deployed, unavailable), deployed);
+});
+
+test('invalid deployed totals and dates cannot replace the checked-in snapshot', async () => {
+  const saved = snapshot(now - 2000, 2);
+  const invalid = snapshot(now - 1000, 5);
+  invalid.usage.count = -1;
+  invalid.activity.counts = { '2026-11-31': 2 };
+  assert.deepEqual(await refresh(saved, invalid, unavailable), saved);
+  invalid.activity.counts = null;
+  assert.deepEqual(await refresh(saved, invalid, unavailable), saved);
 });

@@ -62,7 +62,10 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
         }
       </div>
     </div>
-    <output>{summary}</output>
+    <div class="activity-summary">
+      <time datetime={activity.date}>{activity.date} 기준</time>
+      <output>{summary}</output>
+    </div>
   </div>
 </section>
 <style>
@@ -151,8 +154,11 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
     outline: 1px solid var(--cream);
     outline-offset: 1px;
   }
-  output {
-    display: block;
+  .activity-summary {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5em;
     margin-top: 1.5em;
     font-size: clamp(11px, 2.8cqw, 14px);
     text-align: right;
@@ -182,11 +188,18 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
       ['ArrowUp', -1],
       ['ArrowDown', 1],
     ]);
+    let current = buttons.find((button) => button.tabIndex === 0);
     buttons.forEach((button, index) => {
       const show = () => {
         output.textContent = button.getAttribute('aria-label');
       };
-      button.onpointerenter = button.onclick = button.onfocus = show;
+      button.onpointerenter = show;
+      button.onclick = button.onfocus = () => {
+        if (current) current.tabIndex = -1;
+        current = button;
+        button.tabIndex = 0;
+        show();
+      };
       button.onkeydown = (e) => {
         const offset = offsets.get(e.key);
         if (!offset) return;
