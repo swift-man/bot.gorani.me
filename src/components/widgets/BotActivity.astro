@@ -217,13 +217,16 @@ const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7
     const calendar = panel?.querySelector('.calendar');
     if (!panel || !output || !calendar || panel.hasAttribute('data-ready')) return;
     panel.setAttribute('data-ready', '');
-    const reset = () => {
-      output.textContent = '';
+    // Keyboard focus can scroll the calendar after the focus handler runs.
+    const restoreFocusLabel = () => {
+      output.textContent = calendar.querySelector('button:focus-visible')?.getAttribute('aria-label') ?? '';
     };
-    calendar.addEventListener('focusout', reset);
-    calendar.addEventListener('scroll', reset);
+    calendar.addEventListener('focusout', () => {
+      output.textContent = '';
+    });
+    calendar.addEventListener('scroll', restoreFocusLabel);
     calendar.addEventListener('pointerleave', (e) => {
-      if ((e as PointerEvent).pointerType === 'mouse') reset();
+      if ((e as PointerEvent).pointerType === 'mouse') restoreFocusLabel();
     });
     const buttons = Array.from(calendar.querySelectorAll('button'));
     const offsets = new Map([

@@ -30,6 +30,9 @@ const stats = [
 </section>
 
 <script>
+  const DURATION_MS = 2200;
+  const easeOutCubic = (progress: number) => 1 - (1 - progress) ** 3;
+
   function setupCount() {
     const section = document.querySelector<HTMLElement>('[data-usage-stats]');
     if (!section || section.dataset.observed || !('IntersectionObserver' in window)) return;
@@ -62,8 +65,8 @@ const stats = [
         }
         const start = performance.now();
         const tick = () => {
-          const progress = Math.min(1, (performance.now() - start) / 2200);
-          render(1 - (1 - progress) ** 3);
+          const progress = Math.min(1, (performance.now() - start) / DURATION_MS);
+          render(easeOutCubic(progress));
           if (progress < 1) frame = requestAnimationFrame(tick);
         };
         tick();
