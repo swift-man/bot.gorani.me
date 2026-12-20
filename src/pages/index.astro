@@ -12,6 +12,7 @@ import Steps from '~/components/widgets/Steps.astro';
 import Content from '~/components/widgets/Content.astro';
 import BlogLatestPosts from '~/components/widgets/BlogLatestPosts.astro';
 import BotActivity from '~/components/widgets/BotActivity.astro';
+import UsageCount from '~/components/widgets/UsageCount.astro';
 import CallToAction from '~/components/widgets/CallToAction.astro';
 
 const [patchNotes] = await findPostsBySlugs(['whats-new']);
@@ -21,7 +22,7 @@ const {
   activity,
 }: {
   usage: { date: string; count: number; partial: boolean };
-  activity: { date: string; counts: Record<string, number> };
+  activity: { date: string; total: number; counts: Record<string, number> };
 } = JSON.parse(await readFile('public/bot-stats.json', 'utf8'));
 
 const metadata = {
@@ -72,12 +73,6 @@ const metadata = {
       커뮤니티 관리를 더욱 스마트하게 만들어줍니다.
     </Fragment>
   </Hero>
-
-  <section class="bg-blue-50 dark:bg-slate-800 text-center px-4 py-8">
-    <h2 class="font-semibold text-lg">현재 이용 인원</h2>
-    <p class="font-bold text-4xl md:text-6xl my-3">약 {usage.count.toLocaleString('ko-KR')}명</p>
-    <p class="text-sm text-muted">{usage.date} 기준 · 채팅방별 참여 인원 합계{usage.partial && ' · 일부 방 미확인'}</p>
-  </section>
 
   <!-- Features Widget *************** -->
 
@@ -458,6 +453,8 @@ const metadata = {
     ]}
   />
 -->
+  <UsageCount usage={usage} updates={activity.total} />
+
   <!-- CallToAction Widget *********** -->
 
   <CallToAction

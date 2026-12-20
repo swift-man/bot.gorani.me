@@ -43,6 +43,10 @@ jobs:
         run: node scripts/update-stats.mjs
         env:
           BOT_REPOSITORY: ${{ secrets.BOT_REPOSITORY }}
+          FORTUNE_REPOSITORY: ${{ secrets.FORTUNE_REPOSITORY }}
+          FORTUNE_TOKEN: ${{ secrets.FORTUNE_STATS_TOKEN }}
+          SITE_REPOSITORY: ${{ github.repository }}
+          SITE_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.BOT_STATS_TOKEN }}
 
       - name: Build

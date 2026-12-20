@@ -1,12 +1,15 @@
 ---
+import { activityStart, day } from '~/utils/activity.mjs';
+
 interface Props {
   activity: { date: string; counts: Record<string, number> };
 }
 const { activity } = Astro.props;
 
 const end = Date.parse(activity.date);
-const days = Array.from({ length: 365 }, (_, i) => {
-  const date = new Date(end - (364 - i) * 86400000);
+const startDate = activityStart(activity.date);
+const days = Array.from({ length: (end - startDate) / day + 1 }, (_, i) => {
+  const date = new Date(startDate + i * day);
   const key = date.toISOString().slice(0, 10);
   const count = activity.counts[key] ?? 0;
   return {
@@ -17,10 +20,9 @@ const days = Array.from({ length: 365 }, (_, i) => {
     level: count >= 10 ? 2 : count > 0 ? 1 : 0,
   };
 });
-const weeks = Array.from({ length: 53 }, (_, i) =>
+const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7) }, (_, i) =>
   days.slice(Math.max(0, i * 7 - days[0].weekday), (i + 1) * 7 - days[0].weekday)
 );
-const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.count, 0).toLocaleString('ko-KR')}회 · ${days.filter((d) => d.count).length}일 활동`;
 ---
 
 <section aria-labelledby="activity-title" class="mx-auto max-w-6xl px-4 md:px-6 pt-12 md:pt-16">
@@ -34,6 +36,7 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
       <span data-level="2"></span>10회 이상
       <span data-level="1"></span>1~9회
       <span data-level="0"></span>업데이트 없음
+      <output aria-hidden="true"></output>
     </div>
     <div class="frame">
       <div class="week labels" aria-hidden="true">
@@ -44,7 +47,7 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
           weeks.map((week, i) => (
             <div class="week">
               <span>
-                {i < 52 && week[0].month !== weeks[i - 1]?.[0].month && week[0].weekday === 0
+                {i < weeks.length - 1 && week[0].month !== weeks[i - 1]?.[0].month && week[0].weekday === 0
                   ? week[0].month + '월'
                   : ''}
               </span>
@@ -62,14 +65,12 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
         }
       </div>
     </div>
-    <div class="activity-summary">
-      <time datetime={activity.date}>{activity.date} 기준</time>
-      <output>{summary}</output>
-    </div>
   </div>
 </section>
 <style>
   .panel {
+    max-width: 720px;
+    margin-inline: auto;
     container-type: inline-size;
     --cream: #f2e6d6;
     background: #15120d;
@@ -85,6 +86,7 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
     letter-spacing: -0.035em;
   }
   .legend {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.45em;
@@ -101,7 +103,7 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
     margin-left: 0.7em;
   }
   .frame {
-    --gap: clamp(3px, 1cqw, 5px);
+    --gap: clamp(3px, 1cqw, 7px);
     display: flex;
     gap: var(--gap);
     background: #242019;
@@ -114,10 +116,12 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
   .calendar {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(53, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 18 * var(--gap)) / 19);
     gap: var(--gap);
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: #756655 transparent;
     padding: 2px 3px 4px 1px;
   }
   .week {
@@ -154,19 +158,11 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
     outline: 1px solid var(--cream);
     outline-offset: 1px;
   }
-  .activity-summary {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5em;
-    margin-top: 1.5em;
-    font-size: clamp(11px, 2.8cqw, 14px);
-    text-align: right;
-  }
-  @container (max-width: 830px) {
-    .calendar {
-      grid-template-columns: repeat(53, max(24px, (100% - 18 * var(--gap)) / 19));
-    }
+  output:not(:empty) {
+    position: absolute;
+    inset: 0;
+    color: var(--cream);
+    background: #15120d;
   }
 </style>
 <script>
@@ -177,9 +173,13 @@ const summary = `최근 1년 · 업데이트 ${days.reduce((sum, d) => sum + d.c
     if (!panel || !output || !calendar || panel.hasAttribute('data-ready')) return;
     panel.setAttribute('data-ready', '');
     calendar.scrollLeft = calendar.scrollWidth;
-    const summary = output.textContent;
+    const reset = () => {
+      output.textContent = '';
+    };
+    calendar.addEventListener('focusout', reset);
+    calendar.addEventListener('scroll', reset);
     calendar.addEventListener('pointerleave', (e) => {
-      if ((e as PointerEvent).pointerType === 'mouse') output.textContent = summary;
+      if ((e as PointerEvent).pointerType === 'mouse') reset();
     });
     const buttons = Array.from(calendar.querySelectorAll('button'));
     const offsets = new Map([
