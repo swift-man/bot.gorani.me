@@ -22,7 +22,7 @@ const {
   usage,
   activity,
 }: {
-  usage: { date: string; count: number; partial: boolean };
+  usage: { count: number };
   activity: { date: string; total: number; counts: Record<string, number> };
 } = JSON.parse(await readFile('public/bot-stats.json', 'utf8'));
 
@@ -456,7 +456,7 @@ const metadata = {
     ]}
   />
 -->
-  <UsageCount usage={usage} updates={activity.total} />
+  <UsageCount count={usage.count} updates={activity.total} />
 
   <!-- CallToAction Widget *********** -->
 
