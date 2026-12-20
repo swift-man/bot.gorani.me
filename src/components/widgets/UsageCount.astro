@@ -40,7 +40,7 @@ const stats = [
   function setupCount() {
     const section = document.querySelector<HTMLElement>('[data-usage-stats]');
     if (!section || section.dataset.observed || !('IntersectionObserver' in window)) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     section.dataset.observed = 'true';
     const counters = Array.from(section.querySelectorAll<HTMLElement>('[data-usage-count]'), (element) => ({
       element,
@@ -49,24 +49,45 @@ const stats = [
       unit: element.dataset.unit ?? '',
     }));
     const format = new Intl.NumberFormat('ko-KR');
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.intersectionRatio < 0.5) return;
-        observer.disconnect();
+    let frame = 0;
+    function render(progress: number) {
+      for (const { element, value, prefix, unit } of counters)
+        element.textContent = prefix + format.format(Math.round(value * progress)) + unit;
+    }
+
+    function stop() {
+      cancelAnimationFrame(frame);
+      render(1);
+    }
+
+    // Both numbers share a row. Replay only after the numbers have left the viewport.
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || reducedMotion.matches) {
+          stop();
+          continue;
+        }
         const start = performance.now();
         const tick = () => {
-          const progress = Math.min(1, (performance.now() - start) / 1300);
-          const eased = 1 - (1 - progress) ** 3;
-          for (const { element, value, prefix, unit } of counters)
-            element.textContent = prefix + format.format(Math.round(value * eased)) + unit;
-          if (progress < 1) requestAnimationFrame(tick);
+          const progress = Math.min(1, (performance.now() - start) / 1600);
+          render(1 - (1 - progress) ** 2);
+          if (progress < 1) frame = requestAnimationFrame(tick);
         };
         tick();
+      }
+    });
+    observer.observe(counters[0].element);
+    reducedMotion.addEventListener('change', stop);
+    document.addEventListener(
+      'astro:before-swap',
+      () => {
+        observer.disconnect();
+        reducedMotion.removeEventListener('change', stop);
+        stop();
+        delete section.dataset.observed;
       },
-      { threshold: 0.5 }
+      { once: true }
     );
-    observer.observe(section);
-    document.addEventListener('astro:before-swap', () => observer.disconnect(), { once: true });
   }
   setupCount();
   document.addEventListener('astro:page-load', setupCount);

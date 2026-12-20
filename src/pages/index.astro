@@ -6,6 +6,7 @@ import { findPostsBySlugs } from '~/utils/blog';
 import { getPermalink } from '~/utils/permalinks';
 
 import Hero from '~/components/widgets/Hero.astro';
+import Note from '~/components/widgets/Note.astro';
 import Features from '~/components/widgets/Features.astro';
 import Features2 from '~/components/widgets/Features2.astro';
 import Steps from '~/components/widgets/Steps.astro';
@@ -73,6 +74,8 @@ const metadata = {
       커뮤니티 관리를 더욱 스마트하게 만들어줍니다.
     </Fragment>
   </Hero>
+
+  <Note title="Philosophy:" description="Simplicity, Best Practices and High Performance" />
 
   <!-- Features Widget *************** -->
 
