@@ -86,6 +86,8 @@ test('remote TSV uses each repository token, deduplicates commits and excludes m
     `#!/bin/sh
 case "$3:$GH_TOKEN" in
   repos/test/bot/commits*:bot) printf 'a\\t2026-12-18T15:00:00Z\\nb\\t2026-12-19T00:00:00Z\\ta\\tc\\n' ;;
+  repos/test/mixed/commits*:bot) printf 'c\\tinvalid\\nx\\tinvalid\\na\\t2026-12-18T15:00:00Z\\nb\\t2026-12-19T00:00:00Z\\ta\\tc\\n' ;;
+  repos/test/invalid/commits*:bot) printf 'x\\tinvalid\\n' ;;
   repos/test/fortune/commits*:fortune) printf 'a\\t2026-12-18T15:00:00Z\\n' ;;
   repos/test/site/commits*:site) printf 'c\\t2026-12-18T14:59:59Z\\td\\n' ;;
   *) echo "private/path $GH_TOKEN (HTTP 404)" >&2; exit 1 ;;
@@ -103,7 +105,13 @@ esac
     SITE_REPOSITORY: 'test/site',
     SITE_TOKEN: 'site',
   };
-  assert.deepEqual(commits(date, undefined, env), { total: 3, counts: { '2026-12-18': 1, [date]: 1 } });
+  const expected = { total: 3, counts: { '2026-12-18': 1, [date]: 1 } };
+  assert.deepEqual(commits(date, undefined, env), expected);
+  // Ignore invalid x and allow the later valid copy of c to reach the calendar.
+  assert.deepEqual(commits(date, undefined, { ...env, BOT_REPOSITORY: 'test/mixed' }), expected);
+  assert.throws(() => commits(date, undefined, { ...env, BOT_REPOSITORY: 'test/invalid' }), {
+    message: 'BOT_REPOSITORY: invalid activity dates',
+  });
   assert.throws(() => commits(date, undefined, { ...env, SITE_TOKEN: 'wrong' }), {
     message: 'SITE_REPOSITORY: HTTP 404',
   });

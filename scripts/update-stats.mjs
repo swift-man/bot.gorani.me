@@ -75,13 +75,13 @@ export function commits(today, local, env = process.env) {
     for (const line of lines.trim().split(/\r?\n/)) {
       const [sha, timestamp, ...parents] = line.split(/\s+/);
       if (!sha) continue;
-      const seen = unique.has(sha);
-      unique.add(sha);
       const time = Date.parse(timestamp);
       if (!Number.isFinite(time)) continue;
-      // The lifetime total includes merges; the calendar tracks non-merge work.
-      if (!seen && parents.length < 2) calendarTimes.push(time);
       valid = true;
+      if (unique.has(sha)) continue;
+      unique.add(sha);
+      // The lifetime total includes merges; the calendar tracks non-merge work.
+      if (parents.length < 2) calendarTimes.push(time);
     }
     if (lines.trim() && !valid) throw new StatsError('invalid activity dates');
   }
