@@ -27,6 +27,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:analytics
+      - name: Verify home interactions in Chromium
+        if: matrix.node-version == 24
+        run: |
+          npx --no-install playwright install --with-deps --only-shell chromium
+          npm run test:browser
 
   check:
     runs-on: ubuntu-latest
