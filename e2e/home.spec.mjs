@@ -10,6 +10,11 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.evaluate(() => document.fonts.ready);
 });
 
+// Focus can trigger a later scroll event that restores or clears the label.
+async function waitForFocusScroll(page) {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 test('keyboard navigation keeps the focused date visible after horizontal scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   const panel = page.locator('[data-bot-activity]');
@@ -20,7 +25,7 @@ test('keyboard navigation keeps the focused date visible after horizontal scroll
   await current.focus();
   for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
   await expect.poll(() => calendar.evaluate((el) => el.scrollLeft)).toBeLessThan(0);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await waitForFocusScroll(page);
   await expect(current).toBeFocused();
   const previous = await current.getAttribute('aria-label');
   expect(previous).not.toBe(latest);
@@ -47,12 +52,25 @@ test('large date labels fit the reserved header throughout keyboard navigation',
   expect(counts[labels.indexOf(reserved)]).toBe(maximum);
 
   async function checkLabel(expected) {
+    await waitForFocusScroll(page);
+    await expect(output).toBeVisible();
     await expect(output).toHaveText(expected);
     const bounds = await header.evaluate((el) => {
       // Measure text fragments, not the grid cell stretched by the hidden placeholder.
       const range = document.createRange();
-      range.selectNodeContents(el.querySelector('output'));
+      const label = el.querySelector('output');
+      range.selectNodeContents(label);
       const text = range.getBoundingClientRect();
+      // A Range includes text hidden by overflow, even when it fits inside the header.
+      for (let node = label; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        if (style.overflowY !== 'visible' && (text.top < rect.top || text.bottom > rect.bottom))
+          throw new Error('Date clipped vertically by ' + node.tagName);
+        if (style.overflowX !== 'visible' && (text.left < rect.left || text.right > rect.right))
+          throw new Error('Date clipped horizontally by ' + node.tagName);
+        if (node === el) break;
+      }
       const box = el.getBoundingClientRect();
       const title = el.querySelector('h3').getBoundingClientRect();
       return {

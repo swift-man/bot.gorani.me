@@ -90,7 +90,13 @@ import logo from '~/assets/images/daefull.png';
     /* Reserve the side rails only on the page containing this fixed banner. */
     :global(main):has(> .daefull),
     :global(main):has(> .daefull) + :global(footer) {
-      padding-inline: 160px;
+      --banner-gutter: 160px;
+      padding-inline: var(--banner-gutter);
+    }
+    /* Full-width sections paint to the viewport edges, but their content stays clear of the banner. */
+    :global(main):has(> .daefull) > :global(section.not-prose) {
+      margin-inline: calc(-1 * var(--banner-gutter));
+      padding-inline: var(--banner-gutter);
     }
     .daefull {
       position: fixed;
