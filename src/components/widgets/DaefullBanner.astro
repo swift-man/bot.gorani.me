@@ -86,11 +86,19 @@ import logo from '~/assets/images/daefull.png';
   .domain {
     display: none;
   }
-  @media (min-width: 1536px) and (min-height: 620px) {
+  @media (min-width: 1024px) and (min-height: 400px) {
     /* Reserve the side rails only on the page containing this fixed banner. */
     :global(main):has(> .daefull),
     :global(main):has(> .daefull) + :global(footer) {
-      padding-inline: 160px;
+      --banner-gutter: 160px;
+      /* Keep 1024px for content when possible before balancing the right margin. */
+      --right-gutter: clamp(0px, 100vw - 1024px - var(--banner-gutter), var(--banner-gutter));
+      padding-inline: var(--banner-gutter) var(--right-gutter);
+    }
+    /* Full-width sections paint to the viewport edges, but their content stays clear of the banner. */
+    :global(main):has(> .daefull) > :global(section.not-prose) {
+      margin-inline: calc(-1 * var(--banner-gutter)) calc(-1 * var(--right-gutter));
+      padding-inline: var(--banner-gutter) var(--right-gutter);
     }
     .daefull {
       position: fixed;
