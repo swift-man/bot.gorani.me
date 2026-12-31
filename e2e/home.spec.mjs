@@ -26,32 +26,55 @@ test('keyboard navigation keeps the focused date visible after horizontal scroll
   expect(previous).not.toBe(latest);
   await expect(label).toHaveText(previous);
 
-  // Exercise multi-line labels even when the machine uses a different Korean font.
-  await page.addStyleTag({ content: '[data-bot-activity] .legend { font-size: 20px }' });
-  const bounds = await panel.evaluate((el) => {
-    const output = el.querySelector('output');
-    const rect = output.getBoundingClientRect();
-    const header = el.querySelector('.activity-header').getBoundingClientRect();
-    return {
-      height: header.height,
-      lines: rect.height / parseFloat(getComputedStyle(output).lineHeight),
-      inside:
-        rect.top >= header.top &&
-        rect.bottom <= header.bottom &&
-        rect.right <= header.right &&
-        rect.left >= el.querySelector('h3').getBoundingClientRect().right &&
-        output.scrollWidth <= output.clientWidth,
-    };
-  });
-  expect(bounds.lines).toBeGreaterThanOrEqual(2);
-  expect(bounds.inside).toBe(true);
   for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
   await expect(label).toHaveText(latest);
   await page.keyboard.press('Tab');
   await expect(label).toBeEmpty();
-  expect(await panel.locator('.activity-header').evaluate((el) => el.getBoundingClientRect().height)).toBe(
-    bounds.height
-  );
+});
+
+test('large date labels fit the reserved header throughout keyboard navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.addStyleTag({ content: '[data-bot-activity] .legend { font-size: 20px }' });
+  const panel = page.locator('[data-bot-activity]');
+  const header = panel.locator('.activity-header');
+  const buttons = panel.locator('.calendar button');
+  const output = panel.locator('output');
+  const height = await header.evaluate((el) => el.getBoundingClientRect().height);
+  const labels = await buttons.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
+  const counts = labels.map((label) => Number(label.match(/(\d+)회$/)[1]));
+  const maximum = Math.max(...counts);
+  const reserved = await panel.locator('.legend').getAttribute('data-label');
+  expect(counts[labels.indexOf(reserved)]).toBe(maximum);
+
+  async function checkLabel(expected) {
+    await expect(output).toHaveText(expected);
+    const bounds = await header.evaluate((el) => {
+      // Measure text fragments, not the grid cell stretched by the hidden placeholder.
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector('output'));
+      const text = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const title = el.querySelector('h3').getBoundingClientRect();
+      return {
+        height: box.height,
+        wrapped: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size > 1,
+        inside: text.top >= box.top && text.bottom <= box.bottom && text.left >= title.right && text.right <= box.right,
+      };
+    });
+    expect(bounds, expected).toEqual({ height, wrapped: true, inside: true });
+  }
+
+  await buttons.last().focus();
+  await checkLabel(labels.at(-1));
+  for (let week = 1; week <= 12; week++) {
+    await page.keyboard.press('ArrowLeft');
+    await checkLabel(labels.at(-1 - week * 7));
+  }
+  await buttons.nth(labels.indexOf(reserved)).focus();
+  await checkLabel(reserved);
+  await page.keyboard.press('Tab');
+  await expect(output).toBeEmpty();
+  expect(await header.evaluate((el) => el.getBoundingClientRect().height)).toBe(height);
 });
 
 test('desktop shows every week and shrinking keeps the latest week in view', async ({ page }) => {
