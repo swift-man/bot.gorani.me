@@ -32,6 +32,15 @@ jobs:
         run: |
           npx --no-install playwright install --with-deps --only-shell chromium
           npm run test:browser
+        id: browser
+      - name: Save failed browser test traces
+        if: failure() && steps.browser.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: node_modules/.cache/playwright-results/**/trace.zip
+          retention-days: 7
+          if-no-files-found: warn
 
   check:
     runs-on: ubuntu-latest
