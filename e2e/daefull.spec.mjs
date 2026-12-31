@@ -38,18 +38,18 @@ test('banner breakpoints preserve full-width backgrounds and space for footer li
   const calendar = page.locator('[data-bot-activity]');
   const footerLink = page.locator('footer a').first();
   const backgrounds = page.locator('main .bg-blue-50');
-  await expect(backgrounds.first()).toBeAttached();
+  const sections = page.locator('main > section.not-prose');
 
-  for (const [width, height, position] of [
-    [1023, 768, 'relative'],
-    [1024, 399, 'relative'],
-    [1024, 400, 'fixed'],
-    [1255, 636, 'fixed'],
-    [1280, 540, 'fixed'],
-    [1440, 900, 'fixed'],
-    [1536, 620, 'fixed'],
-    [1536, 619, 'fixed'],
-    [1600, 960, 'fixed'],
+  for (const [width, height, position, rightPadding] of [
+    [1023, 768, 'relative', 0],
+    [1024, 399, 'relative', 0],
+    [1024, 400, 'fixed', 0],
+    [1255, 636, 'fixed', 71],
+    [1280, 540, 'fixed', 96],
+    [1440, 900, 'fixed', 160],
+    [1536, 620, 'fixed', 160],
+    [1536, 619, 'fixed', 160],
+    [1600, 960, 'fixed', 160],
   ]) {
     await page.setViewportSize({ width, height });
     await expect(banner).toHaveCSS('position', position);
@@ -60,8 +60,20 @@ test('banner breakpoints preserve full-width backgrounds and space for footer li
         return [left, right];
       })
     );
+    expect(edges, `${width} × ${height}`).toHaveLength(5);
     for (const edge of edges) expect(edge, `${width} × ${height}`).toEqual([0, viewport]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport);
+
+    const paddings = await sections.evaluateAll((items) =>
+      items.map((section) => {
+        const style = getComputedStyle(section);
+        return [style.paddingLeft, style.paddingRight];
+      })
+    );
+    expect(paddings.length).toBeGreaterThan(0);
+    for (const padding of paddings) {
+      expect(padding, `${width} × ${height}`).toEqual([position === 'fixed' ? '160px' : '0px', `${rightPadding}px`]);
+    }
 
     if (position === 'fixed') {
       const ad = await banner.boundingBox();

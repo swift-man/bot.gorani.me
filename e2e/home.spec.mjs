@@ -62,14 +62,13 @@ test('large date labels fit the reserved header throughout keyboard navigation',
       range.selectNodeContents(label);
       const text = range.getBoundingClientRect();
       // A Range includes text hidden by overflow, even when it fits inside the header.
-      for (let node = label; node; node = node.parentElement) {
+      for (let node = label; node && node !== document.body; node = node.parentElement) {
         const style = getComputedStyle(node);
         const rect = node.getBoundingClientRect();
         if (style.overflowY !== 'visible' && (text.top < rect.top || text.bottom > rect.bottom))
           throw new Error('Date clipped vertically by ' + node.tagName);
         if (style.overflowX !== 'visible' && (text.left < rect.left || text.right > rect.right))
           throw new Error('Date clipped horizontally by ' + node.tagName);
-        if (node === el) break;
       }
       const box = el.getBoundingClientRect();
       const title = el.querySelector('h3').getBoundingClientRect();
@@ -97,17 +96,25 @@ test('large date labels fit the reserved header throughout keyboard navigation',
 
 test('desktop shows every week and shrinking keeps the latest week in view', async ({ page }) => {
   const calendar = page.locator('[data-bot-activity] .calendar');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  expect(await calendar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.setViewportSize({ width: 390, height: 800 });
-  expect(await calendar.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-  expect(
-    await calendar.evaluate((el) => {
+  for (const [width, height] of [
+    [1280, 800],
+    [1255, 636],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const [content, viewport] = await calendar.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(content, `${width} × ${height}`).toBeLessThanOrEqual(viewport);
+  }
+
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 390) expect(await calendar.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    const latestVisible = await calendar.evaluate((el) => {
       const latest = el.querySelector('button[tabindex="0"]').getBoundingClientRect();
       const viewport = el.getBoundingClientRect();
       return latest.left >= viewport.left && latest.right <= viewport.right;
-    })
-  ).toBe(true);
+    });
+    expect(latestVisible, `${width}px`).toBe(true);
+  }
 });
 
 test('both counters replay and stop at the final labels when reduced motion is enabled', async ({ page }) => {
