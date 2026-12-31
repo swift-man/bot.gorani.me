@@ -7,7 +7,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 test('the home banner stays clear of the calendar and moves inline on small screens', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 960 });
+  await page.setViewportSize({ width: 1255, height: 636 });
   await page.goto('/');
   const banner = page.getByRole('link', { name: /대풀닷컴/ });
   await expect(banner).toHaveAttribute('href', 'https://daefull.com/');
@@ -41,9 +41,14 @@ test('banner breakpoints preserve full-width backgrounds and space for footer li
   await expect(backgrounds.first()).toBeAttached();
 
   for (const [width, height, position] of [
-    [1535, 620, 'relative'],
+    [1023, 768, 'relative'],
+    [1024, 399, 'relative'],
+    [1024, 400, 'fixed'],
+    [1255, 636, 'fixed'],
+    [1280, 540, 'fixed'],
+    [1440, 900, 'fixed'],
     [1536, 620, 'fixed'],
-    [1536, 619, 'relative'],
+    [1536, 619, 'fixed'],
     [1600, 960, 'fixed'],
   ]) {
     await page.setViewportSize({ width, height });
@@ -60,6 +65,9 @@ test('banner breakpoints preserve full-width backgrounds and space for footer li
 
     if (position === 'fixed') {
       const ad = await banner.boundingBox();
+      expect(ad.height).toBeGreaterThan(ad.width);
+      expect(ad.y).toBeGreaterThanOrEqual(0);
+      expect(ad.y + ad.height).toBeLessThanOrEqual(height);
       for (const content of [calendar, footerLink]) {
         await content.scrollIntoViewIfNeeded();
         expect((await content.boundingBox()).x).toBeGreaterThan(ad.x + ad.width);
