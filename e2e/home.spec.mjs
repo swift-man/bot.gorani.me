@@ -20,19 +20,32 @@ test('keyboard navigation keeps the focused date visible after horizontal scroll
   const panel = page.locator('[data-bot-activity]');
   const calendar = panel.locator('.calendar');
   const label = panel.locator('output');
-  const current = calendar.locator('button[tabindex="0"]');
-  const latest = await current.getAttribute('aria-label');
-  await current.focus();
-  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft');
+  const buttons = calendar.locator('button');
+  const latest = buttons.last();
+  const weeks = 12;
+  const latestLabel = await latest.getAttribute('aria-label');
+
+  async function expectOnlyTabStop(date) {
+    await expect(date).toHaveJSProperty('tabIndex', 0);
+    expect(await buttons.evaluateAll((days) => days.filter((day) => day.tabIndex >= 0).length)).toBe(1);
+  }
+
+  await expectOnlyTabStop(latest);
+  await latest.focus();
+  for (let i = 0; i < weeks; i++) await page.keyboard.press('ArrowLeft');
   await expect.poll(() => calendar.evaluate((el) => el.scrollLeft)).toBeLessThan(0);
   await waitForFocusScroll(page);
-  await expect(current).toBeFocused();
-  const previous = await current.getAttribute('aria-label');
-  expect(previous).not.toBe(latest);
-  await expect(label).toHaveText(previous);
+  const previous = buttons.nth(-1 - weeks * 7);
+  await expect(previous).toBeFocused();
+  await expectOnlyTabStop(previous);
+  const previousLabel = await previous.getAttribute('aria-label');
+  expect(previousLabel).not.toBe(latestLabel);
+  await expect(label).toHaveText(previousLabel);
 
-  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
-  await expect(label).toHaveText(latest);
+  for (let i = 0; i < weeks; i++) await page.keyboard.press('ArrowRight');
+  await expect(latest).toBeFocused();
+  await expectOnlyTabStop(latest);
+  await expect(label).toHaveText(latestLabel);
   await page.keyboard.press('Tab');
   await expect(label).toBeEmpty();
 });
@@ -108,10 +121,12 @@ test('desktop shows every week and shrinking keeps the latest week in view', asy
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 800 });
     if (width === 390) expect(await calendar.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(calendar.locator('button').last()).toBeVisible();
     const latestVisible = await calendar.evaluate((el) => {
-      const latest = el.querySelector('button[tabindex="0"]').getBoundingClientRect();
+      // Dates are rendered chronologically, independently of keyboard focus.
+      const latest = Array.from(el.querySelectorAll('button')).at(-1).getBoundingClientRect();
       const viewport = el.getBoundingClientRect();
-      return latest.left >= viewport.left && latest.right <= viewport.right;
+      return latest.width > 0 && latest.left >= viewport.left && latest.right <= viewport.right;
     });
     expect(latestVisible, `${width}px`).toBe(true);
   }
