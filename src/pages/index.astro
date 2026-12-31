@@ -5,6 +5,7 @@ import Image from '~/components/common/Image.astro';
 import { findPostsBySlugs } from '~/utils/blog';
 import { getPermalink } from '~/utils/permalinks';
 
+import DaefullBanner from '~/components/widgets/DaefullBanner.astro';
 import Hero from '~/components/widgets/Hero.astro';
 import Note from '~/components/widgets/Note.astro';
 import Features from '~/components/widgets/Features.astro';
@@ -74,6 +75,8 @@ const metadata = {
       커뮤니티 관리를 더욱 스마트하게 만들어줍니다.
     </Fragment>
   </Hero>
+
+  <DaefullBanner />
 
   <Note title="Philosophy:" description="Simplicity, Best Practices and High Performance" />
 
