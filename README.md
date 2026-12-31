@@ -157,9 +157,12 @@ Node.js 22 or newer is required. Use a supported LTS release for local developme
 | `npm run preview`         | Preview your build locally, before deploying       |
 | `npm test`                | Run automated regression tests                     |
 | `npm run check`           | Check your project for errors                      |
+| `npm run test:browser`    | Run Chromium tests against the production build    |
 | `npm run check:analytics` | Verify Analytics in the production build           |
 | `npm run fix`             | Run Eslint and format codes with Prettier          |
 | `npm run astro ...`       | Run CLI commands like `astro add`, `astro preview` |
+
+Before running `npm run test:browser`, install Chromium with `npx playwright install --only-shell chromium` and run `npm run build`.
 
 <br>
 

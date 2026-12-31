@@ -15,11 +15,13 @@ const days = Array.from({ length: (end - startDate) / day + 1 }, (_, i) => {
   return {
     key,
     count,
+    label: `${key} · 업데이트 ${count}회`,
     weekday: date.getUTCDay(),
     month: date.getUTCMonth() + 1,
     level: count >= 10 ? 2 : count > 0 ? 1 : 0,
   };
 });
+const longestLabel = days.reduce((max, day) => (day.count > max.count ? day : max)).label;
 const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7) }, (_, i) =>
   days.slice(Math.max(0, i * 7 - days[0].weekday), (i + 1) * 7 - days[0].weekday)
 );
@@ -33,7 +35,7 @@ const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7
   <div class="panel" data-bot-activity>
     <div class="activity-header">
       <h3>토깽이 업데이트 기록</h3>
-      <div class="legend">
+      <div class="legend" data-label={longestLabel}>
         <div class="legend-items">
           <span data-level="2"></span>10회 이상
           <span data-level="1"></span>1~9회
@@ -62,7 +64,7 @@ const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7
                     style={`grid-row:${d.weekday + 2}`}
                     data-level={d.level}
                     tabindex={d.key === activity.date ? 0 : -1}
-                    aria-label={`${d.key} · 업데이트 ${d.count}회`}
+                    aria-label={d.label}
                   />
                 ))}
               </div>
@@ -99,12 +101,24 @@ const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7
     letter-spacing: -0.035em;
   }
   .legend {
-    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     font-size: clamp(11px, 2.9cqw, 16px);
     line-height: 1;
   }
+  .legend::before,
+  .legend-items,
+  output:not(:empty) {
+    grid-area: 1 / 1;
+  }
+  /* Reserve space for wrapped dates so hovering never moves the calendar. */
+  .legend::before {
+    content: attr(data-label);
+    visibility: hidden;
+  }
   .legend-items {
+    align-self: center;
     display: flex;
     align-items: center;
     gap: 0.45em;
@@ -205,16 +219,19 @@ const weeks = Array.from({ length: Math.ceil((days.length + days[0].weekday) / 7
     outline: 1px solid var(--cream);
     outline-offset: 1px;
   }
+  .legend::before,
   output:not(:empty) {
-    position: absolute;
-    inset-inline: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    min-height: calc(100% + 4px);
     white-space: normal;
     word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
     text-align: right;
     line-height: 1.2;
+  }
+  output:empty {
+    display: none;
+  }
+  output:not(:empty) {
     display: flex;
     align-items: center;
     justify-content: flex-end;
