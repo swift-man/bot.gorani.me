@@ -23,29 +23,34 @@ test('keyboard navigation keeps the focused date visible after horizontal scroll
   const buttons = calendar.locator('button');
   const latest = buttons.last();
   const weeks = 12;
+  const previousIndex = (await buttons.count()) - 1 - weeks * 7;
+  expect(previousIndex, 'Calendar must include the date 12 weeks ago').toBeGreaterThanOrEqual(0);
+  const previous = buttons.nth(previousIndex);
   const latestLabel = await latest.getAttribute('aria-label');
+  const previousLabel = await previous.getAttribute('aria-label');
+  expect(previousLabel).not.toBe(latestLabel);
 
   async function expectOnlyTabStop(date) {
     await expect(date).toHaveJSProperty('tabIndex', 0);
     expect(await buttons.evaluateAll((days) => days.filter((day) => day.tabIndex >= 0).length)).toBe(1);
   }
 
+  async function expectFocusedDate(date, expectedLabel) {
+    await waitForFocusScroll(page);
+    await expect(date).toBeFocused();
+    await expect(date).toBeInViewport({ ratio: 1 });
+    await expectOnlyTabStop(date);
+    await expect(label).toHaveText(expectedLabel);
+  }
+
   await expectOnlyTabStop(latest);
   await latest.focus();
   for (let i = 0; i < weeks; i++) await page.keyboard.press('ArrowLeft');
   await expect.poll(() => calendar.evaluate((el) => el.scrollLeft)).toBeLessThan(0);
-  await waitForFocusScroll(page);
-  const previous = buttons.nth(-1 - weeks * 7);
-  await expect(previous).toBeFocused();
-  await expectOnlyTabStop(previous);
-  const previousLabel = await previous.getAttribute('aria-label');
-  expect(previousLabel).not.toBe(latestLabel);
-  await expect(label).toHaveText(previousLabel);
+  await expectFocusedDate(previous, previousLabel);
 
   for (let i = 0; i < weeks; i++) await page.keyboard.press('ArrowRight');
-  await expect(latest).toBeFocused();
-  await expectOnlyTabStop(latest);
-  await expect(label).toHaveText(latestLabel);
+  await expectFocusedDate(latest, latestLabel);
   await page.keyboard.press('Tab');
   await expect(label).toBeEmpty();
 });
